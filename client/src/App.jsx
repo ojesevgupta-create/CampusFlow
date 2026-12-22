@@ -1,30 +1,33 @@
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import './App.css';
 
-const initialTasks = [
-  { id: 1, title: 'Complete Data Structures assignment', category: 'Assignment', time: '10:00 AM', done: false },
-  { id: 2, title: 'Prepare for OOPs viva', category: 'Study', time: '12:30 PM', done: false },
-  { id: 3, title: 'Revise Operating Systems notes', category: 'Revision', time: '03:00 PM', done: true },
-  { id: 4, title: 'Practice JavaScript basics', category: 'Learning', time: '05:00 PM', done: false },
-];
+const API_URL = import.meta.env.VITE_API_URL;
 
-const initialTimetable = [
-  { id: 1, day: 'Monday', subject: 'Data Structures', time: '09:00 AM' },
-  { id: 2, day: 'Monday', subject: 'Object Oriented Programming', time: '11:00 AM' },
-  { id: 3, day: 'Tuesday', subject: 'Operating Systems', time: '10:00 AM' },
-  { id: 4, day: 'Wednesday', subject: 'Mathematics', time: '09:00 AM' },
-  { id: 5, day: 'Thursday', subject: 'Database Management', time: '12:00 PM' },
-  { id: 6, day: 'Friday', subject: 'Computer Networks', time: '10:00 AM' },
-];
+async function apiRequest(endpoint, options = {}) {
+  const response = await fetch(`${API_URL}${endpoint}`, {
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    ...options,
+  });
+
+  const data = await response.json().catch(() => ({}));
+
+  if (!response.ok) {
+    throw new Error(data.message || data.error || 'Something went wrong');
+  }
+
+  return data;
+}
 
 function App() {
   const [activePage, setActivePage] = useState('Dashboard');
 
-  const [tasks, setTasks] = useState(initialTasks);
+  const [tasks, setTasks] = useState([]);
   const [newTask, setNewTask] = useState('');
 
-  const [timetable, setTimetable] = useState(initialTimetable);
+  const [timetable, setTimetable] = useState([]);
   const [newSubject, setNewSubject] = useState('');
   const [newDay, setNewDay] = useState('Monday');
   const [newTime, setNewTime] = useState('');
@@ -33,9 +36,51 @@ function App() {
   const [noteTitle, setNoteTitle] = useState('');
   const [noteContent, setNoteContent] = useState('');
 
-  const completed = tasks.filter((task) => task.done).length;
+  const [error, setError] = useState('');
+
+  // Load data from MongoDB
+  useEffect(() => {
+    async function loadData() {
+      try {
+        setError('');
+
+        const [taskData, timetableData, noteData] = await Promise.all([
+          apiRequest('/tasks'),
+          apiRequest('/timetable'),
+          apiRequest('/notes'),
+        ]);
+
+        setTasks(taskData.map(task => ({
+          ...task,
+          id: task._id,
+          done: task.completed,
+          category: 'Personal',
+          time: 'Anytime',
+        })));
+
+        setTimetable(timetableData.map(entry => ({
+          ...entry,
+          id: entry._id,
+        })));
+
+        setNotes(noteData.map(note => ({
+          ...note,
+          id: note._id,
+        })));
+      } catch (err) {
+        setError(err.message);
+        console.error('Loading error:', err);
+      }
+    }
+
+    loadData();
+  }, []);
+
+  const completed = tasks.filter(task => task.done).length;
   const pending = tasks.length - completed;
-  const progress = tasks.length ? Math.round((completed / tasks.length) * 100) : 0;
+  const progress = tasks.length
+    ? Math.round((completed / tasks.length) * 100)
+    : 0;
 
   const navigation = [
     { name: 'Dashboard', icon: '▦' },
@@ -44,76 +89,171 @@ function App() {
     { name: 'My Notes', icon: '▧' },
   ];
 
-  function addTask(event) {
+  // Add task
+  async function addTask(event) {
     event.preventDefault();
+
     if (!newTask.trim()) return;
 
-    setTasks([
-      ...tasks,
-      {
-        id: Date.now(),
-        title: newTask.trim(),
-        category: 'Personal',
-        time: 'Anytime',
-        done: false,
-      },
-    ]);
-    setNewTask('');
+    try {
+      const savedTask = await apiRequest('/tasks', {
+        method: 'POST',
+        body: JSON.stringify({
+          title: newTask.trim(),
+          completed: false,
+        }),
+      });
+
+      setTasks(prev => [
+        ...prev,
+        {
+          ...savedTask,
+          id: savedTask._id,
+          done: savedTask.completed,
+          category: 'Personal',
+          time: 'Anytime',
+        },
+      ]);
+
+      setNewTask('');
+      setError('');
+    } catch (err) {
+      setError(err.message);
+      console.error('Add task error:', err);
+    }
   }
 
-  function toggleTask(id) {
-    setTasks(tasks.map((task) =>
-      task.id === id ? { ...task, done: !task.done } : task
-    ));
+  // Complete or uncomplete task
+  async function toggleTask(id) {
+    const task = tasks.find(item => item.id === id);
+    if (!task) return;
+
+    try {
+      const updatedTask = await apiRequest(`/tasks/${id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          completed: !task.done,
+        }),
+      });
+
+      setTasks(prev => prev.map(item =>
+        item.id === id
+          ? { ...item, done: updatedTask.completed }
+          : item
+      ));
+
+      setError('');
+    } catch (err) {
+      setError(err.message);
+      console.error('Update task error:', err);
+    }
   }
 
-  function deleteTask(id) {
-    setTasks(tasks.filter((task) => task.id !== id));
+  // Delete task
+  async function deleteTask(id) {
+    try {
+      await apiRequest(`/tasks/${id}`, {
+        method: 'DELETE',
+      });
+
+      setTasks(prev => prev.filter(task => task.id !== id));
+      setError('');
+    } catch (err) {
+      setError(err.message);
+      console.error('Delete task error:', err);
+    }
   }
 
-  function addTimetableEntry(event) {
+  // Add timetable entry
+  async function addTimetableEntry(event) {
     event.preventDefault();
+
     if (!newSubject.trim() || !newTime) return;
 
-    setTimetable([
-      ...timetable,
-      {
-        id: Date.now(),
-        day: newDay,
-        subject: newSubject.trim(),
-        time: newTime,
-      },
-    ]);
+    try {
+      const savedEntry = await apiRequest('/timetable', {
+        method: 'POST',
+        body: JSON.stringify({
+          subject: newSubject.trim(),
+          day: newDay,
+          time: newTime,
+        }),
+      });
 
-    setNewSubject('');
-    setNewTime('');
+      setTimetable(prev => [
+        ...prev,
+        { ...savedEntry, id: savedEntry._id },
+      ]);
+
+      setNewSubject('');
+      setNewTime('');
+      setError('');
+    } catch (err) {
+      setError(err.message);
+      console.error('Add timetable error:', err);
+    }
   }
 
-  function deleteTimetableEntry(id) {
-    setTimetable(timetable.filter((entry) => entry.id !== id));
+  // Delete timetable entry
+  async function deleteTimetableEntry(id) {
+    try {
+      await apiRequest(`/timetable/${id}`, {
+        method: 'DELETE',
+      });
+
+      setTimetable(prev => prev.filter(entry => entry.id !== id));
+      setError('');
+    } catch (err) {
+      setError(err.message);
+      console.error('Delete timetable error:', err);
+    }
   }
 
-  function addNote(event) {
+  // Add note
+  async function addNote(event) {
     event.preventDefault();
+
     if (!noteTitle.trim() || !noteContent.trim()) return;
 
-    setNotes([
-      ...notes,
-      {
-        id: Date.now(),
-        title: noteTitle.trim(),
-        content: noteContent.trim(),
-      },
-    ]);
+    try {
+      const savedNote = await apiRequest('/notes', {
+        method: 'POST',
+        body: JSON.stringify({
+          title: noteTitle.trim(),
+          content: noteContent.trim(),
+        }),
+      });
 
-    setNoteTitle('');
-    setNoteContent('');
+      setNotes(prev => [
+        ...prev,
+        { ...savedNote, id: savedNote._id },
+      ]);
+
+      setNoteTitle('');
+      setNoteContent('');
+      setError('');
+    } catch (err) {
+      setError(err.message);
+      console.error('Add note error:', err);
+    }
   }
 
-  function deleteNote(id) {
-    setNotes(notes.filter((note) => note.id !== id));
+  // Delete note
+  async function deleteNote(id) {
+    try {
+      await apiRequest(`/notes/${id}`, {
+        method: 'DELETE',
+      });
+
+      setNotes(prev => prev.filter(note => note.id !== id));
+      setError('');
+    } catch (err) {
+      setError(err.message);
+      console.error('Delete note error:', err);
+    }
   }
 
+  // Display individual task
   function renderTask(task) {
     return (
       <div className="task-item" key={task.id}>
@@ -126,7 +266,9 @@ function App() {
         </button>
 
         <div className="task-details">
-          <span className={task.done ? 'task-done' : ''}>{task.title}</span>
+          <span className={task.done ? 'task-done' : ''}>
+            {task.title}
+          </span>
           <small>{task.category} · {task.time}</small>
         </div>
 
@@ -134,13 +276,17 @@ function App() {
           {task.done ? 'Completed' : 'Pending'}
         </span>
 
-        <button className="delete-button" onClick={() => deleteTask(task.id)}>
+        <button
+          className="delete-button"
+          onClick={() => deleteTask(task.id)}
+        >
           ×
         </button>
       </div>
     );
   }
 
+  // Dashboard
   function renderDashboard() {
     return (
       <>
@@ -187,7 +333,7 @@ function App() {
               <span className="stat-icon blue">▧</span>
             </div>
             <h2>{notes.length}</h2>
-            <p>Notes saved this session</p>
+            <p>Notes saved</p>
           </div>
         </section>
 
@@ -198,7 +344,10 @@ function App() {
                 <h3>Today's Tasks</h3>
                 <p>Keep track of what needs to be done.</p>
               </div>
-              <button className="text-button" onClick={() => setActivePage('My Tasks')}>
+              <button
+                className="text-button"
+                onClick={() => setActivePage('My Tasks')}
+              >
                 View all →
               </button>
             </div>
@@ -206,14 +355,16 @@ function App() {
             <form className="add-task-form" onSubmit={addTask}>
               <input
                 value={newTask}
-                onChange={(event) => setNewTask(event.target.value)}
+                onChange={event => setNewTask(event.target.value)}
                 placeholder="Add a new task..."
               />
               <button type="submit">+ Add</button>
             </form>
 
             {tasks.length ? tasks.slice(0, 5).map(renderTask) : (
-              <p className="empty-state">No tasks yet. Add your first task!</p>
+              <p className="empty-state">
+                No tasks yet. Add your first task!
+              </p>
             )}
           </div>
 
@@ -253,6 +404,7 @@ function App() {
     );
   }
 
+  // Tasks page
   function renderTasksPage() {
     return (
       <section className="page-section">
@@ -287,22 +439,32 @@ function App() {
           <form className="add-task-form" onSubmit={addTask}>
             <input
               value={newTask}
-              onChange={(event) => setNewTask(event.target.value)}
+              onChange={event => setNewTask(event.target.value)}
               placeholder="What do you need to do?"
             />
             <button type="submit">+ Add Task</button>
           </form>
 
           {tasks.length ? tasks.map(renderTask) : (
-            <p className="empty-state">Your task list is empty. Add a task to get started!</p>
+            <p className="empty-state">
+              Your task list is empty. Add a task to get started!
+            </p>
           )}
         </div>
       </section>
     );
   }
 
+  // Timetable page
   function renderTimetablePage() {
-    const days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+    const days = [
+      'Monday',
+      'Tuesday',
+      'Wednesday',
+      'Thursday',
+      'Friday',
+      'Saturday',
+    ];
 
     return (
       <section className="page-section">
@@ -322,18 +484,23 @@ function App() {
           <form className="entry-form" onSubmit={addTimetableEntry}>
             <input
               value={newSubject}
-              onChange={(event) => setNewSubject(event.target.value)}
+              onChange={event => setNewSubject(event.target.value)}
               placeholder="Subject name"
             />
 
-            <select value={newDay} onChange={(event) => setNewDay(event.target.value)}>
-              {days.map((day) => <option key={day}>{day}</option>)}
+            <select
+              value={newDay}
+              onChange={event => setNewDay(event.target.value)}
+            >
+              {days.map(day => (
+                <option key={day} value={day}>{day}</option>
+              ))}
             </select>
 
             <input
               type="time"
               value={newTime}
-              onChange={(event) => setNewTime(event.target.value)}
+              onChange={event => setNewTime(event.target.value)}
             />
 
             <button type="submit">+ Add Class</button>
@@ -341,21 +508,22 @@ function App() {
         </div>
 
         <div className="timetable-grid">
-          {days.map((day) => {
+          {days.map(day => {
             const dayEntries = timetable
-              .filter((entry) => entry.day === day)
+              .filter(entry => entry.day === day)
               .sort((a, b) => a.time.localeCompare(b.time));
 
             return (
               <div className="panel day-panel" key={day}>
                 <h3>{day}</h3>
 
-                {dayEntries.length ? dayEntries.map((entry) => (
+                {dayEntries.length ? dayEntries.map(entry => (
                   <div className="class-entry" key={entry.id}>
                     <div>
                       <strong>{entry.subject}</strong>
                       <span>{entry.time}</span>
                     </div>
+
                     <button
                       className="delete-button"
                       onClick={() => deleteTimetableEntry(entry.id)}
@@ -375,6 +543,7 @@ function App() {
     );
   }
 
+  // Notes page
   function renderNotesPage() {
     return (
       <section className="page-section">
@@ -394,13 +563,13 @@ function App() {
           <form className="notes-form" onSubmit={addNote}>
             <input
               value={noteTitle}
-              onChange={(event) => setNoteTitle(event.target.value)}
+              onChange={event => setNoteTitle(event.target.value)}
               placeholder="Note title"
             />
 
             <textarea
               value={noteContent}
-              onChange={(event) => setNoteContent(event.target.value)}
+              onChange={event => setNoteContent(event.target.value)}
               placeholder="Write your note here..."
               rows="4"
             />
@@ -410,10 +579,11 @@ function App() {
         </div>
 
         <div className="notes-grid">
-          {notes.length ? notes.map((note) => (
+          {notes.length ? notes.map(note => (
             <div className="panel note-card" key={note.id}>
               <div className="note-card-heading">
                 <h3>{note.title}</h3>
+
                 <button
                   className="delete-button"
                   onClick={() => deleteNote(note.id)}
@@ -422,6 +592,7 @@ function App() {
                   ×
                 </button>
               </div>
+
               <p>{note.content}</p>
             </div>
           )) : (
@@ -441,13 +612,15 @@ function App() {
       <aside className="sidebar">
         <div className="brand">
           <div className="brand-icon">C</div>
-          <span>Campus<span className="brand-light">Flow</span></span>
+          <span>
+            Campus<span className="brand-light">Flow</span>
+          </span>
         </div>
 
         <p className="nav-label">MENU</p>
 
         <nav>
-          {navigation.map((item) => (
+          {navigation.map(item => (
             <button
               key={item.name}
               className={`nav-item ${activePage === item.name ? 'active' : ''}`}
@@ -480,6 +653,7 @@ function App() {
           <div className="breadcrumb">
             Workspace <span>/</span> <strong>{activePage}</strong>
           </div>
+
           <div className="topbar-right">
             <span className="date-label">
               {new Date().toLocaleDateString('en-IN', {
@@ -491,6 +665,12 @@ function App() {
             <div className="avatar">S</div>
           </div>
         </header>
+
+        {error && (
+          <p style={{ color: 'red', padding: '10px' }}>
+            API Error: {error}
+          </p>
+        )}
 
         {activePage === 'Dashboard' && renderDashboard()}
         {activePage === 'My Tasks' && renderTasksPage()}
