@@ -27,15 +27,25 @@ function App() {
   const [tasks, setTasks] = useState([]);
   const [newTask, setNewTask] = useState('');
 
+  const [editingTaskId, setEditingTaskId] = useState(null);
+  const [editedTaskTitle, setEditedTaskTitle] = useState('');
+
   const [timetable, setTimetable] = useState([]);
   const [newSubject, setNewSubject] = useState('');
   const [newDay, setNewDay] = useState('Monday');
   const [newTime, setNewTime] = useState('');
+  const [editingTimetableId, setEditingTimetableId] = useState(null);
+  const [editedSubject, setEditedSubject] = useState('');
+  const [editedDay, setEditedDay] = useState('Monday');
+  const [editedTime, setEditedTime] = useState('');
 
   const [notes, setNotes] = useState([]);
   const [noteTitle, setNoteTitle] = useState('');
   const [noteContent, setNoteContent] = useState('');
 
+  const [editingNoteId, setEditingNoteId] = useState(null);
+  const [editedNoteTitle, setEditedNoteTitle] = useState('');
+  const [editedNoteContent, setEditedNoteContent] = useState('');
   const [error, setError] = useState('');
 
   // Load data from MongoDB
@@ -123,6 +133,48 @@ function App() {
     }
   }
 
+  // Start editing a task
+  function startEditingTask(task) {
+    setEditingTaskId(task.id);
+    setEditedTaskTitle(task.title);
+    setError('');
+  }
+
+  // Cancel editing
+  function cancelEditingTask() {
+    setEditingTaskId(null);
+    setEditedTaskTitle('');
+  }
+
+  // Save edited task to MongoDB
+  async function saveEditedTask(id) {
+    if (!editedTaskTitle.trim()) {
+      setError('Task title cannot be empty.');
+      return;
+    }
+
+    try {
+      const updatedTask = await apiRequest(`/tasks/${id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          title: editedTaskTitle.trim(),
+        }),
+      });
+
+      setTasks(prev => prev.map(task =>
+        task.id === id
+          ? { ...task, title: updatedTask.title }
+          : task
+      ));
+
+      cancelEditingTask();
+      setError('');
+    } catch (err) {
+      setError(err.message);
+      console.error('Edit task error:', err);
+    }
+  }
+
   // Complete or uncomplete task
   async function toggleTask(id) {
     const task = tasks.find(item => item.id === id);
@@ -157,6 +209,11 @@ function App() {
       });
 
       setTasks(prev => prev.filter(task => task.id !== id));
+
+      if (editingTaskId === id) {
+        cancelEditingTask();
+      }
+
       setError('');
     } catch (err) {
       setError(err.message);
@@ -209,6 +266,62 @@ function App() {
     }
   }
 
+// Start editing a timetable entry
+function startEditingTimetable(entry) {
+  setEditingTimetableId(entry.id);
+  setEditedSubject(entry.subject);
+  setEditedDay(entry.day);
+  setEditedTime(entry.time);
+  setError('');
+}
+
+// Cancel timetable editing
+function cancelEditingTimetable() {
+  setEditingTimetableId(null);
+  setEditedSubject('');
+  setEditedDay('Monday');
+  setEditedTime('');
+}
+
+// Save edited timetable entry to MongoDB
+async function saveEditedTimetable(id) {
+  if (!editedSubject.trim() || !editedDay.trim() || !editedTime.trim()) {
+    setError('Subject, day and time cannot be empty.');
+    return;
+  }
+
+  try {
+    const updatedEntry = await apiRequest(`/timetable/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({
+        subject: editedSubject.trim(),
+        day: editedDay.trim(),
+        time: editedTime.trim(),
+      }),
+    });
+
+    setTimetable(prev =>
+      prev.map(entry =>
+        entry.id === id
+          ? {
+              ...entry,
+              subject: updatedEntry.subject,
+              day: updatedEntry.day,
+              time: updatedEntry.time,
+            }
+          : entry
+      )
+    );
+
+    cancelEditingTimetable();
+    setError('');
+  } catch (err) {
+    setError(err.message);
+    console.error('Edit timetable error:', err);
+  }
+}
+
+
   // Add note
   async function addNote(event) {
     event.preventDefault();
@@ -252,9 +365,58 @@ function App() {
       console.error('Delete note error:', err);
     }
   }
+  function startEditingNote(note) {
+  setEditingNoteId(note.id);
+  setEditedNoteTitle(note.title);
+  setEditedNoteContent(note.content);
+  setError('');
+}
+
+// Cancel editing a note
+function cancelEditingNote() {
+  setEditingNoteId(null);
+  setEditedNoteTitle('');
+  setEditedNoteContent('');
+}
+
+// Save edited note to MongoDB
+async function saveEditedNote(id) {
+  if (!editedNoteTitle.trim() || !editedNoteContent.trim()) {
+    setError('Note title and content cannot be empty.');
+    return;
+  }
+
+  try {
+    const updatedNote = await apiRequest(`/notes/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({
+        title: editedNoteTitle.trim(),
+        content: editedNoteContent.trim(),
+      }),
+    });
+
+    setNotes(prev => prev.map(note =>
+      note.id === id
+        ? {
+            ...note,
+            title: updatedNote.title,
+            content: updatedNote.content,
+          }
+        : note
+    ));
+
+    cancelEditingNote();
+    setError('');
+  } catch (err) {
+    setError(err.message);
+    console.error('Edit note error:', err);
+  }
+}
 
   // Display individual task
   function renderTask(task) {
+    const isEditing = editingTaskId === task.id;
+
     return (
       <div className="task-item" key={task.id}>
         <button
@@ -266,22 +428,66 @@ function App() {
         </button>
 
         <div className="task-details">
-          <span className={task.done ? 'task-done' : ''}>
-            {task.title}
-          </span>
-          <small>{task.category} · {task.time}</small>
+          {isEditing ? (
+            <input
+              value={editedTaskTitle}
+              onChange={event => setEditedTaskTitle(event.target.value)}
+              onKeyDown={event => {
+                if (event.key === 'Enter') saveEditedTask(task.id);
+                if (event.key === 'Escape') cancelEditingTask();
+              }}
+              autoFocus
+              aria-label="Edit task title"
+            />
+          ) : (
+            <>
+              <span className={task.done ? 'task-done' : ''}>
+                {task.title}
+              </span>
+              <small>{task.category} · {task.time}</small>
+            </>
+          )}
         </div>
 
         <span className={`task-status ${task.done ? 'status-done' : 'status-pending'}`}>
           {task.done ? 'Completed' : 'Pending'}
         </span>
 
-        <button
-          className="delete-button"
-          onClick={() => deleteTask(task.id)}
-        >
-          ×
-        </button>
+        {isEditing ? (
+          <>
+            <button
+              className="text-button"
+              onClick={() => saveEditedTask(task.id)}
+            >
+              Save
+            </button>
+
+            <button
+              className="delete-button"
+              onClick={cancelEditingTask}
+              aria-label="Cancel editing"
+            >
+              ×
+            </button>
+          </>
+        ) : (
+          <>
+            <button
+              className="text-button"
+              onClick={() => startEditingTask(task)}
+            >
+              Edit
+            </button>
+
+            <button
+              className="delete-button"
+              onClick={() => deleteTask(task.id)}
+              aria-label={`Delete ${task.title}`}
+            >
+              ×
+            </button>
+          </>
+        )}
       </div>
     );
   }
@@ -456,156 +662,160 @@ function App() {
   }
 
   // Timetable page
-  function renderTimetablePage() {
-    const days = [
-      'Monday',
-      'Tuesday',
-      'Wednesday',
-      'Thursday',
-      'Friday',
-      'Saturday',
-    ];
+  
+function renderTimetablePage() {
+  const days = [
+    'Monday',
+    'Tuesday',
+    'Wednesday',
+    'Thursday',
+    'Friday',
+    'Saturday',
+  ];
 
-    return (
-      <section className="page-section">
-        <div className="page-intro">
-          <h2>My Timetable</h2>
-          <p>Plan your classes and organise your college week.</p>
-        </div>
+  return (
+    <section className="page-section">
+      <div className="page-intro">
+        <h2>My Timetable</h2>
+        <p>Plan your classes and organise your college week.</p>
+      </div>
 
-        <div className="panel">
-          <div className="panel-heading">
-            <div>
-              <h3>Add a Class</h3>
-              <p>Enter your subject, day and class time.</p>
-            </div>
+      <div className="panel">
+        <div className="panel-heading">
+          <div>
+            <h3>Add a Class</h3>
+            <p>Enter your subject, day and class time.</p>
           </div>
-
-          <form className="entry-form" onSubmit={addTimetableEntry}>
-            <input
-              value={newSubject}
-              onChange={event => setNewSubject(event.target.value)}
-              placeholder="Subject name"
-            />
-
-            <select
-              value={newDay}
-              onChange={event => setNewDay(event.target.value)}
-            >
-              {days.map(day => (
-                <option key={day} value={day}>{day}</option>
-              ))}
-            </select>
-
-            <input
-              type="time"
-              value={newTime}
-              onChange={event => setNewTime(event.target.value)}
-            />
-
-            <button type="submit">+ Add Class</button>
-          </form>
         </div>
 
-        <div className="timetable-grid">
-          {days.map(day => {
-            const dayEntries = timetable
-              .filter(entry => entry.day === day)
-              .sort((a, b) => a.time.localeCompare(b.time));
+        <form className="entry-form" onSubmit={addTimetableEntry}>
+          <input
+            value={newSubject}
+            onChange={event => setNewSubject(event.target.value)}
+            placeholder="Subject name"
+          />
 
-            return (
-              <div className="panel day-panel" key={day}>
-                <h3>{day}</h3>
+          <select
+            value={newDay}
+            onChange={event => setNewDay(event.target.value)}
+          >
+            {days.map(day => (
+              <option key={day} value={day}>{day}</option>
+            ))}
+          </select>
 
-                {dayEntries.length ? dayEntries.map(entry => (
+          <input
+            type="time"
+            value={newTime}
+            onChange={event => setNewTime(event.target.value)}
+          />
+
+          <button type="submit">+ Add Class</button>
+        </form>
+      </div>
+
+      <div className="timetable-grid">
+        {days.map(day => {
+          const dayEntries = timetable
+            .filter(entry => entry.day === day)
+            .sort((a, b) => a.time.localeCompare(b.time));
+
+          return (
+            <div className="panel day-panel" key={day}>
+              <h3>{day}</h3>
+
+              {dayEntries.length ? dayEntries.map(entry => {
+                const isEditing = editingTimetableId === entry.id;
+
+                return (
                   <div className="class-entry" key={entry.id}>
-                    <div>
-                      <strong>{entry.subject}</strong>
-                      <span>{entry.time}</span>
-                    </div>
+                    {isEditing ? (
+                      <div style={{ width: '100%' }}>
+                        <input
+                          value={editedSubject}
+                          onChange={event =>
+                            setEditedSubject(event.target.value)
+                          }
+                          placeholder="Subject name"
+                        />
 
-                    <button
-                      className="delete-button"
-                      onClick={() => deleteTimetableEntry(entry.id)}
-                      aria-label={`Delete ${entry.subject}`}
-                    >
-                      ×
-                    </button>
+                        <select
+                          value={editedDay}
+                          onChange={event =>
+                            setEditedDay(event.target.value)
+                          }
+                        >
+                          {days.map(item => (
+                            <option key={item} value={item}>
+                              {item}
+                            </option>
+                          ))}
+                        </select>
+
+                        <input
+                          type="time"
+                          value={editedTime}
+                          onChange={event =>
+                            setEditedTime(event.target.value)
+                          }
+                        />
+
+                        <div className="note-card-heading">
+                          <button
+                            type="button"
+                            className="text-button"
+                            onClick={() => saveEditedTimetable(entry.id)}
+                          >
+                            Save
+                          </button>
+
+                          <button
+                            type="button"
+                            className="text-button"
+                            onClick={cancelEditingTimetable}
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <>
+                        <div>
+                          <strong>{entry.subject}</strong>
+                          <span>{entry.time}</span>
+                        </div>
+
+                        <div>
+                          <button
+                            className="text-button"
+                            onClick={() => startEditingTimetable(entry)}
+                          >
+                            Edit
+                          </button>
+
+                          <button
+                            className="delete-button"
+                            onClick={() => deleteTimetableEntry(entry.id)}
+                            aria-label={`Delete ${entry.subject}`}
+                          >
+                            ×
+                          </button>
+                        </div>
+                      </>
+                    )}
                   </div>
-                )) : (
-                  <p className="empty-state">No classes planned.</p>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      </section>
-    );
-  }
-
-  // Notes page
-  function renderNotesPage() {
-    return (
-      <section className="page-section">
-        <div className="page-intro">
-          <h2>My Notes</h2>
-          <p>Keep your important ideas and study notes in one place.</p>
-        </div>
-
-        <div className="panel">
-          <div className="panel-heading">
-            <div>
-              <h3>Create a Note</h3>
-              <p>Write down something you want to remember.</p>
+                );
+              }) : (
+                <p className="empty-state">No classes planned.</p>
+              )}
             </div>
-          </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
 
-          <form className="notes-form" onSubmit={addNote}>
-            <input
-              value={noteTitle}
-              onChange={event => setNoteTitle(event.target.value)}
-              placeholder="Note title"
-            />
-
-            <textarea
-              value={noteContent}
-              onChange={event => setNoteContent(event.target.value)}
-              placeholder="Write your note here..."
-              rows="4"
-            />
-
-            <button type="submit">+ Save Note</button>
-          </form>
-        </div>
-
-        <div className="notes-grid">
-          {notes.length ? notes.map(note => (
-            <div className="panel note-card" key={note.id}>
-              <div className="note-card-heading">
-                <h3>{note.title}</h3>
-
-                <button
-                  className="delete-button"
-                  onClick={() => deleteNote(note.id)}
-                  aria-label={`Delete ${note.title}`}
-                >
-                  ×
-                </button>
-              </div>
-
-              <p>{note.content}</p>
-            </div>
-          )) : (
-            <div className="panel empty-notes">
-              <span>▧</span>
-              <h3>No notes yet</h3>
-              <p>Your saved notes will appear here.</p>
-            </div>
-          )}
-        </div>
-      </section>
-    );
-  }
 
   return (
     <div className="app-container">

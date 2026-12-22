@@ -29,6 +29,54 @@ router.post("/", async (req, res) => {
   }
 });
 
+// Edit an existing timetable entry
+router.patch("/:id", async (req, res) => {
+  try {
+    const updates = {};
+
+    if (typeof req.body.subject === "string") {
+      updates.subject = req.body.subject.trim();
+    }
+
+    if (typeof req.body.day === "string") {
+      updates.day = req.body.day.trim();
+    }
+
+    if (typeof req.body.time === "string") {
+      updates.time = req.body.time.trim();
+    }
+
+    if (Object.keys(updates).length === 0) {
+      return res.status(400).json({
+        message: "Please provide a valid update.",
+      });
+    }
+
+    if (Object.values(updates).some(value => !value)) {
+      return res.status(400).json({
+        message: "Subject, day and time cannot be empty.",
+      });
+    }
+
+    const updatedEntry = await Timetable.findByIdAndUpdate(
+      req.params.id,
+      updates,
+      {
+        returnDocument: "after",
+        runValidators: true,
+      }
+    );
+
+    if (!updatedEntry) {
+      return res.status(404).json({ message: "Entry not found." });
+    }
+
+    res.json(updatedEntry);
+  } catch (error) {
+    res.status(400).json({ message: error.message });
+  }
+});
+
 // Delete a timetable entry
 router.delete("/:id", async (req, res) => {
   try {
