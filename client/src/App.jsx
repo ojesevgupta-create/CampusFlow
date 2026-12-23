@@ -610,6 +610,130 @@ async function saveEditedNote(id) {
     );
   }
 
+  // Notes page
+  function renderNotesPage() {
+    return (
+      <section className="page-section">
+        <div className="page-intro">
+          <h2>My Notes</h2>
+          <p>Save your important ideas, reminders and study notes.</p>
+        </div>
+
+        <div className="panel">
+          <div className="panel-heading">
+            <div>
+              <h3>Create a New Note</h3>
+              <p>Write down anything you want to remember.</p>
+            </div>
+          </div>
+
+          <form className="entry-form" onSubmit={addNote}>
+            <input
+              type="text"
+              value={noteTitle}
+              onChange={event => setNoteTitle(event.target.value)}
+              placeholder="Note title"
+            />
+
+            <textarea
+              value={noteContent}
+              onChange={event => setNoteContent(event.target.value)}
+              placeholder="Write your note here..."
+              rows="4"
+            />
+
+            <button type="submit">+ Add Note</button>
+          </form>
+        </div>
+
+        <div className="notes-grid">
+          {notes.length ? (
+            notes.map(note => {
+              const isEditing = editingNoteId === note.id;
+
+              return (
+                <div className="panel note-card" key={note.id}>
+                  {isEditing ? (
+                    <>
+                      <input
+                        value={editedNoteTitle}
+                        onChange={event =>
+                          setEditedNoteTitle(event.target.value)
+                        }
+                        placeholder="Note title"
+                      />
+
+                      <textarea
+                        value={editedNoteContent}
+                        onChange={event =>
+                          setEditedNoteContent(event.target.value)
+                        }
+                        placeholder="Note content"
+                        rows="5"
+                      />
+
+                      <div className="note-card-heading">
+                        <button
+                          type="button"
+                          className="text-button"
+                          onClick={() => saveEditedNote(note.id)}
+                        >
+                          Save
+                        </button>
+
+                        <button
+                          type="button"
+                          className="text-button"
+                          onClick={cancelEditingNote}
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <div className="note-card-heading">
+                        <h3>{note.title}</h3>
+
+                        <div>
+                          <button
+                            type="button"
+                            className="text-button"
+                            onClick={() => startEditingNote(note)}
+                          >
+                            Edit
+                          </button>
+
+                          <button
+                            type="button"
+                            className="delete-button"
+                            onClick={() => deleteNote(note.id)}
+                            aria-label={`Delete ${note.title}`}
+                          >
+                            ×
+                          </button>
+                        </div>
+                      </div>
+
+                      <p>{note.content}</p>
+                    </>
+                  )}
+                </div>
+              );
+            })
+          ) : (
+            <p className="empty-state">
+              No notes yet. Create your first note!
+            </p>
+          )}
+        </div>
+      </section>
+    );
+  }
+
+
+  
+
   // Tasks page
   function renderTasksPage() {
     return (
@@ -815,6 +939,8 @@ function renderTimetablePage() {
     </section>
   );
 }
+
+
 
 
   return (
