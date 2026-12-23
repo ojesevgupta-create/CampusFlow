@@ -2,13 +2,13 @@
 
 CampusFlow is a full-stack web application designed to help students organize their academic activities in one place. It provides a simple interface to manage daily tasks, maintain a class timetable, and store personal notes.
 
-## 🚀 Live Demo
+##  Live Demo
 
 **Live Website:** https://campus-flow-rosy-nu.vercel.app/
 
 **Backend API:** https://campusflow-api-6nch.onrender.com
 
-## ✨ Features
+##  Features
 
 - **Dashboard:** Get an overview of your academic activities.
 - **My Tasks:** Add, edit, delete, and track tasks.
@@ -17,7 +17,7 @@ CampusFlow is a full-stack web application designed to help students organize th
 - **Database Integration:** Data is stored in MongoDB and remains available after refreshing the page.
 - **Responsive Interface:** Simple and student-friendly design.
 
-## 🛠️ Tech Stack
+##  Tech Stack
 
 **Frontend**
 - React.js
@@ -39,7 +39,7 @@ CampusFlow is a full-stack web application designed to help students organize th
 **Version Control**
 - Git and GitHub
 
-## 📁 Project Structure
+##  Project Structure
 
 ```text
 CampusFlow/
@@ -109,11 +109,11 @@ npm run dev
 
 Open the local URL displayed in your terminal.
 
-## 🎯 Project Objective
+##  Project Objective
 
 The objective of CampusFlow is to build a centralized productivity platform for students while applying practical concepts of full-stack web development, REST APIs, database management, and frontend development.
 
-## 👨‍💻 Developer
+##  Developer
 
 **Ojesev Gupta**  
 B.Tech – Computer Science and Engineering  
